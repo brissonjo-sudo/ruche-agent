@@ -94,6 +94,10 @@ async function getEmbedder(): Promise<any> {
 // cold load in the background instead of on the first real request.
 export function warmupEmbedder(): void {
   getEmbedder().catch((err) => {
+    if (err?.code === 'MODULE_NOT_FOUND' && err.message.includes("'@xenova/transformers'")) {
+      console.log('[vector-search] Local semantic search is off: the light install does not include it.');
+      return;
+    }
     console.error('[vector-search] embedder warmup failed:', err);
   });
 }
