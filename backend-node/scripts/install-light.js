@@ -33,7 +33,7 @@ if (!process.env.npm_execpath) {
   console.error('Run this with: npm run install:light');
   process.exit(1);
 }
-execFileSync(process.execPath, [process.env.npm_execpath, 'install', '--omit=optional', '--no-save', ...binaries.values()], {
+execFileSync(process.execPath, [process.env.npm_execpath, 'install', '--omit=optional', '--no-save', ...process.argv.slice(2), ...binaries.values()], {
   cwd: root,
   stdio: 'inherit'
 });
