@@ -347,7 +347,7 @@ Ce projet repose sur de nombreux outils open source, modèles et inspirations :
 - **Protocole d'outils** : [Model Context Protocol SDK](https://modelcontextprotocol.io/) (`@modelcontextprotocol/sdk`) et `uv` / `uvx` d'Astral.
 - **Bureautique, documents, OCR et visuels** : `exceljs`, `pdf-parse`, `officeparser`, `mammoth`, `adm-zip`, `archiver`, `node-unrar-js`, [Tesseract.js](https://tesseract.projectnaptha.com/), `sharp`, [Lucide](https://lucide.dev/) (`lucide-static`).
 - **Web, scraping et automatisation** : [Playwright](https://playwright.dev/), `cheerio`, Crawl4AI.
-- **E-mail et OAuth** : `googleapis`, `@azure/msal-node`, `nodemailer`, `imapflow`, `mailparser`.
+- **E-mail et OAuth** : `google-auth-library`, `@azure/msal-node`, `nodemailer`, `imapflow`, `mailparser`.
 - **Sécurité** : `eslint`, `eslint-plugin-security`, [gitleaks](https://github.com/gitleaks/gitleaks), [osv-scanner](https://github.com/google/osv-scanner), [bandit](https://github.com/PyCQA/bandit).
 
 ---

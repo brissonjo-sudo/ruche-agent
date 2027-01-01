@@ -1,4 +1,4 @@
-import { google } from 'googleapis';
+import { OAuth2Client } from 'google-auth-library';
 import * as msal from '@azure/msal-node';
 import { getSecretsEnv, saveSecret } from '../secrets/service';
 
@@ -11,7 +11,7 @@ export function getGoogleOAuthClient() {
   const env = getSecretsEnv();
   const clientId = process.env.GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_ID || 'VOTRE_CLIENT_ID_GOOGLE_ICI';
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET || env.GOOGLE_CLIENT_SECRET || 'VOTRE_CLIENT_SECRET_GOOGLE_ICI';
-  return new google.auth.OAuth2(clientId, clientSecret, GOOGLE_REDIRECT_URI);
+  return new OAuth2Client(clientId, clientSecret, GOOGLE_REDIRECT_URI);
 }
 
 export function generateGoogleAuthUrl(state: string): string {
@@ -40,7 +40,7 @@ export async function handleGoogleCallback(code: string): Promise<void> {
   if (tokens.refresh_token) saveSecret('GOOGLE_REFRESH_TOKEN', tokens.refresh_token, 'Jeton rafraîchissement Google');
 
   oauth2Client.setCredentials(tokens);
-  const userInfo = await google.oauth2({ version: 'v2', auth: oauth2Client }).userinfo.get();
+  const userInfo = await oauth2Client.request<{ email?: string }>({ url: 'https://www.googleapis.com/oauth2/v2/userinfo' });
   if (userInfo.data.email) saveSecret('GOOGLE_EMAIL_USER', userInfo.data.email, 'Adresse email configurée (Auto-SSO Google)');
 }
 
@@ -50,7 +50,7 @@ export async function handleGoogleCallback(code: string): Promise<void> {
 // (only Google's SMTP *send* path was ever protected, via nodemailer's own
 // built-in OAuth2 refresh). This closes it, and also backs the new Calendar
 // REST calls below (Calendar isn't covered by nodemailer's refresh either,
-// same reasoning). Simpler than the Microsoft version: googleapis's
+// same reasoning). Simpler than the Microsoft version: google-auth-library's
 // OAuth2Client.getAccessToken() already caches and refreshes internally
 // when given a refresh_token, no manual expiry bookkeeping needed here.
 export async function ensureValidGoogleAccessToken(): Promise<string> {
@@ -145,7 +145,7 @@ function microsoftClientCreds(): { clientId: string; clientSecret: string } {
 // against Microsoft's own docs/support threads): MSAL Node's
 // acquireTokenByCode manages tokens through its own internal cache and never
 // hands back a raw, independently-storable refresh_token, unlike
-// googleapis's OAuth2Client (see handleGoogleCallback above) -- this is a
+// google-auth-library's OAuth2Client (see handleGoogleCallback above) -- this is a
 // widely reported MSAL Node limitation, not a mistake in how it was called
 // here. The raw v2.0 token endpoint (plain OAuth2, no MSAL involved) returns
 // a genuine refresh_token in its JSON response as long as offline_access is
