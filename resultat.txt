@@ -1,0 +1,36 @@
+0 échec(s)
+- installateur : 75.4 Mo
+- PASS Node absent du chemin de test
+- PASS installation (50.7 s)
+- une fois installé : 470 Mo, 22098 fichiers
+- PASS raccourci du menu Démarrer (C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\node\node.exe|"C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\launcher.js"|C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\ruche-agent.ico,0)
+- PASS inscrit dans Applications installées
+- PASS aucun composant Visual C++ à installer
+- PASS premier lancement (6.2 s)
+- PASS aucune erreur au démarrage
+- PASS adresse affichée
+- PASS navigateur ouvert (msedge)
+- PASS interface servie
+- PASS fichiers de l'interface
+- PASS skills fournis (27)
+- PASS page OAuth traduite
+- PASS modèle word/corporate.docx
+- PASS modèle pdf/modern.html
+- PASS npx fourni (10.9.9)
+- PASS bibliothèques chargées
+- PASS deuxième clic : rouvre seulement le navigateur (0)
+- PASS mise à jour, application ouverte (53.3 s, code 0)
+- PASS application fermée par la mise à jour (0)
+- PASS ancien fichier retiré
+- PASS .env conservé
+- PASS lancement par le raccourci après mise à jour (3.8 s)
+- PASS souvenir conservé
+- PASS désinstallation, application ouverte (11.6 s)
+- PASS application fermée
+- PASS données personnelles conservées
+- PASS raccourci retiré
+- PASS dossier avec accent, apostrophe et & (80.7 s)
+- PASS port occupé : message clair, fenêtre gardée
+- PASS Entrée ferme la fenêtre (1)
+- PASS lancement depuis ce dossier (3.4 s)
+- PASS désinstallation de ce dossier (11.1 s)

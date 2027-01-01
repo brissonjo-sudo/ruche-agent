@@ -1,0 +1,8 @@
+Starting Ruche Agent...
+[vector-search] Local semantic search is off: the light install does not include it.
+Node backend listening on http://localhost:3010
+Ruche Agent is ready: http://localhost:3010
+
+Ruche Agent is running: http://localhost:3010
+Close this window to stop it.
+
