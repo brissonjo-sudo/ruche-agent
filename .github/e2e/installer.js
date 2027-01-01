@@ -14,7 +14,7 @@ const ps = (c) => spawnSync('powershell.exe', ['-NoProfile', '-Command', c], { e
 const size = (d) => { let s = 0, n = 0; for (const f of fs.readdirSync(d, { recursive: true, withFileTypes: true })) if (f.isFile()) { n++; s += fs.statSync(path.join(f.parentPath, f.name)).size; } return `${(s / 1e6).toFixed(0)} Mo, ${n} fichiers`; };
 function install(log, ...extra) { const t = Date.now(); const r = spawnSync(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', `/LOG=${path.join(shots, log)}`, ...extra], { env: bare, timeout: 600000 }); return { code: r.status, time: secs(t) }; }
 let log = '';
-function launch(app) { log = ''; const c = spawn(path.join(app, 'node', 'node.exe'), [path.join(app, 'launcher.js')], { cwd: app, env: bare }); for (const s of [c.stdout, c.stderr]) s.on('data', (d) => (log += d)); c.on('exit', (code) => (c.code = code ?? 'tué')); return c; }
+function launch(app) { log = ''; const c = spawn(path.join(app, 'node', 'node.exe'), [path.join(app, 'launcher.js')], { cwd: app, env: bare, detached: true }); for (const s of [c.stdout, c.stderr]) s.on('data', (d) => (log += d)); c.on('exit', (code) => (c.code = code ?? 'tué')); return c; }
 async function ready(max = 90) { const t = Date.now(); while (Date.now() - t < max * 1000) { if (await health()) return secs(t); await sleep(150); } return null; }
 const closeBrowser = () => spawnSync('taskkill', ['/F', '/IM', 'msedge.exe'], { stdio: 'ignore' });
 async function uninstall(app) { const t = Date.now(); spawnSync(path.join(app, 'unins000.exe'), ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], { env: bare }); for (let i = 0; i < 120 && fs.existsSync(path.join(app, 'unins000.exe')); i++) await sleep(500); await sleep(1500); return secs(t); }
@@ -24,6 +24,7 @@ async function uninstall(app) { const t = Date.now(); spawnSync(path.join(app, '
   const app = path.join(process.env.LOCALAPPDATA, 'Programs', 'Ruche Agent'), data = path.join(os.homedir(), '.ruche-agent');
   check('Node absent du chemin de test', spawnSync('where.exe', ['node'], { env: bare }).status !== 0);
 
+  spawnSync('reg', ['add', 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge', '/v', 'HideFirstRunExperience', '/t', 'REG_DWORD', '/d', '1', '/f']);
   // fenêtres de l'installateur, en français
   const w = spawn(setup, ['/LANG=fr'], { env: bare }); await sleep(6000);
   const shot = (n) => ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(shots, n)}')`);
@@ -53,7 +54,7 @@ async function uninstall(app) { const t = Date.now(); spawnSync(path.join(app, '
   // mise à jour pendant que l'application tourne
   const env = path.join(app, 'backend-node', '.env'); fs.appendFileSync(env, '\nGOOGLE_CLIENT_ID=test\n'); const old = path.join(app, 'backend-node', 'dist', 'ancien.js'); fs.writeFileSync(old, '');
   r = install('update.log'); check('mise à jour, application ouverte', r.code === 0, r.time + ', code ' + r.code); await sleep(1000); check('application fermée par la mise à jour', c.code !== undefined, c.code); check('ancien fichier retiré', !fs.existsSync(old)); check('.env conservé', fs.readFileSync(env, 'utf8').includes('GOOGLE_CLIENT_ID=test'));
-  c = launch(app); t = await ready(); check('lancement après mise à jour', t, t); if (t) check('souvenir conservé', (await api('GET', '/api/memory')).some((m) => m.id === mem.id)); await sleep(2000); closeBrowser();
+  ps(`Start-Process "$([Environment]::GetFolderPath('Programs'))\\Ruche Agent.lnk"`); t = await ready(); check('lancement par le raccourci après mise à jour', t, t); await sleep(9000); shot('application.png'); spawnSync('taskkill', ['/F', '/IM', 'msedge.exe']); await sleep(1000); shot('fenetre.png'); if (t) check('souvenir conservé', (await api('GET', '/api/memory')).some((m) => m.id === mem.id)); await sleep(2000); closeBrowser();
 
   // désinstallation pendant que l'application tourne
   t = await uninstall(app); check('désinstallation, application ouverte', !fs.existsSync(app), t + (fs.existsSync(app) ? ' reste : ' + fs.readdirSync(app, { recursive: true }).slice(0, 8).join(' ') : '')); check('application fermée', !(await health())); check('données personnelles conservées', fs.existsSync(data)); check('raccourci retiré', ps(`Test-Path "$([Environment]::GetFolderPath('Programs'))\\Ruche Agent.lnk"`) === 'False');
