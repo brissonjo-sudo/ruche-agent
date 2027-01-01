@@ -38,7 +38,7 @@ async function uninstall(app) { const t = Date.now(); spawnSync(path.join(app, '
   const need = new Set(); for (const f of fs.readdirSync(app, { recursive: true })) if (/\.(node|dll)$/.test(f)) { const b = fs.readFileSync(path.join(app, f)).toString('latin1'); if (/x64|win32|build/.test(f)) for (const m of b.match(/(VCRUNTIME140(_1)?|MSVCP140|VCOMP140)\.dll/gi) || []) need.add(f.split('\\').slice(-3).join('/') + ' -> ' + m); } check('aucun composant Visual C++ à installer', need.size === 0, [...need].join(' ; '));
 
   let c = launch(app), t = await ready(); check('premier lancement', t, t); if (!t) { console.log(log); return; } await sleep(2500);
-  check('adresse affichée', /Ruche Agent is running: http:\/\/localhost:3010/.test(log)); console.log(log); fs.writeFileSync(path.join(shots, 'lancement.txt'), log);
+  check('aucune erreur au démarrage', !/Error|MODULE_NOT_FOUND/.test(log)); check('adresse affichée', /Ruche Agent is running: http:\/\/localhost:3010/.test(log)); console.log(log); fs.writeFileSync(path.join(shots, 'lancement.txt'), log);
   check('navigateur ouvert', ps('(Get-Process msedge,chrome,firefox -EA 0).Count') > 0, ps('(Get-Process msedge,chrome,firefox -EA 0 | select -Unique Name).Name')); await sleep(2000); shot('navigateur.png'); closeBrowser();
   const html = await (await fetch('http://127.0.0.1:3010/')).text(); check('interface servie', html.includes('/_app/immutable/'));
   const asset = html.match(/\/_app\/immutable\/[^"']+\.js/)[0]; check('fichiers de l\'interface', (await fetch('http://127.0.0.1:3010' + asset)).ok);
@@ -61,7 +61,7 @@ async function uninstall(app) { const t = Date.now(); spawnSync(path.join(app, '
 
   // dossier avec accent et apostrophe, puis port occupé
   const odd = path.join(os.homedir(), "Élodie d'Arc & fils", 'Ruche Agent'); r = install('accent.log', `/DIR=${odd}`); check('dossier avec accent, apostrophe et &', r.code === 0, r.time);
-  const srv = net.createServer().listen(3010, '127.0.0.1'); await sleep(300); c = launch(odd); await sleep(9000); check('port occupé : message clair, fenêtre gardée', /Another program already uses port 3010/.test(log) && c.code === undefined, c.code); fs.writeFileSync(path.join(shots, 'port-occupe.txt'), log); c.stdin.write('\n'); await sleep(1000); check('Entrée ferme la fenêtre', c.code === 1, c.code); srv.close(); await sleep(500);
+  const srv = net.createServer((s) => s.on('error', () => {})).listen(3010, '127.0.0.1'); await sleep(300); c = launch(odd); await sleep(9000); check('port occupé : message clair, fenêtre gardée', /Another program already uses port 3010/.test(log) && c.code === undefined, c.code); fs.writeFileSync(path.join(shots, 'port-occupe.txt'), log); c.stdin.write('\n'); await sleep(1000); check('Entrée ferme la fenêtre', c.code === 1, c.code); srv.close(); await sleep(500);
   c = launch(odd); t = await ready(); check('lancement depuis ce dossier', t, t); if (!t) console.log(log); await sleep(1500); closeBrowser(); t = await uninstall(odd); check('désinstallation de ce dossier', !fs.existsSync(odd) && !(await health()), t);
 })().catch((e) => { failed++; note('FAIL exception ' + (e.stack || e)); console.log(log.slice(-3000)); }).finally(() => {
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out.join('\n') + '\n'); fs.writeFileSync(path.join(shots, 'resultat.txt'), `${failed} échec(s)\n` + out.join('\n')); process.exit(failed ? 1 : 0); });
