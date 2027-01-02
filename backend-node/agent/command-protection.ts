@@ -127,10 +127,17 @@ export function isProtectionAvailable(): Promise<boolean> {
       const wrapped = await wrap(shell, [own], hiddenPaths(''), own, process.env);
       if (!wrapped) return false;
       isKnownAvailable = await new Promise<boolean>((resolve) => {
-        execFile(wrapped.file, wrapped.args, { cwd: OWN_DIR, timeout: 60_000, windowsHide: true, env: wrapped.env }, (error) => resolve(error?.code === 7));
+        execFile(wrapped.file, wrapped.args, { cwd: OWN_DIR, timeout: 60_000, windowsHide: true, env: wrapped.env }, (error, stdout, stderr) => {
+          // Diagnostic on the disposable synthetic CI runner only; never print config/env.
+          console.log('[MXC probe] exit code:', error?.code ?? 0);
+          console.log('[MXC probe] stderr:', String(stderr).split(/\r?\n/).filter((line) => /error|fail|support|invalid|denied|path/i.test(line) && line.length < 380 && !/base64|config-env|\benv\b/i.test(line)).slice(0, 8).join(' | '));
+          resolve(error?.code === 7);
+        });
       });
       return isKnownAvailable;
-    } catch {
+    } catch (error) {
+      console.log('[MXC probe] preparation exception:', error instanceof Error ? error.name : typeof error,
+        (error as NodeJS.ErrnoException)?.code ?? '');
       return false;
     }
   })());
