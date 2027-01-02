@@ -95,7 +95,7 @@ export function containerInvocation(
   if (![cwd, ...writable].every(isOnDisk)) return null;
   const data = fs.realpathSync.native(dataDir);
   const app = windowsApplicationPolicy(data, writable, listChildren);
-  const read = windowsReadPolicy(drives, data, listChildren);
+  const read = windowsReadPolicy(drives, data, listChildren, writable);
   // Some BaseContainer hosts fall back to the volume root when creating a
   // process whose working directory has a denied ancestor. Establish the
   // requested location inside the shell and stop before the command if it

@@ -49,7 +49,7 @@ export function windowsApplicationPolicy(data: string, writable: string[], list:
 // A broad read-only grant on C:\Users would otherwise transitively include
 // app data. Split grants along the canonical path to that root, preserving
 // outside content and only granting metadata for its ancestors.
-export function windowsReadPolicy(drives: string[], data: string, list: ListChildren): {
+export function windowsReadPolicy(drives: string[], data: string, list: ListChildren, writable: string[] = []): {
   readonlyPaths: string[]; enumeratePaths: string[];
 } {
   const readonlyPaths: string[] = [];
@@ -84,7 +84,9 @@ export function windowsReadPolicy(drives: string[], data: string, list: ListChil
       }
     }
   }
-  return { readonlyPaths, enumeratePaths };
+  // Never label an explicitly authorized writable project (or its children)
+  // read-only as well. This prevents a contradictory grant at the same path.
+  return { readonlyPaths: readonlyPaths.filter((dir) => !writable.some((project) => within(dir, project))), enumeratePaths };
 }
 
 export function windowsUnrestrictedCommand(toolName: string, args: Record<string, unknown>, isMcp: boolean): boolean {
