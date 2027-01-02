@@ -101,11 +101,23 @@ export function containerInvocation(
   }
   if (![cwd, ...writable].every(isOnDisk)) return null;
   const app = windowsApplicationPolicy(fs.realpathSync.native(dataDir), writable);
+  // Some BaseContainer hosts fall back to the volume root when creating a
+  // process whose working directory has a denied ancestor. Establish the
+  // requested location inside the shell and stop before the command if it
+  // cannot be reached. Do not widen the filesystem grants to fix a cwd.
+  const args = [...shell.args];
+  if (path.basename(shell.file).toLowerCase() === 'powershell.exe' &&
+      args.length >= 2 && args[args.length - 2].toLowerCase() === '-command') {
+    const literal = "'" + cwd.replace(/'/g, "''") + "'";
+    args[args.length - 1] = 'Set-Location -LiteralPath ' + literal + ' -ErrorAction Stop; ' +
+      'if ((Get-Location).ProviderPath -ne ' + literal + ') { throw "Requested working directory unavailable" }; ' +
+      args[args.length - 1];
+  }
   const request = Buffer.from(JSON.stringify({
     version: '1.0.0',
     containment: 'processcontainer',
     process: {
-      commandLine: [shell.file, ...shell.args].map(quoteArgument).join(' '),
+      commandLine: [shell.file, ...args].map(quoteArgument).join(' '),
       cwd,
       env: Object.entries(env).filter(([, value]) => value !== undefined).map(([name, value]) => `${name}=${value}`)
     },
