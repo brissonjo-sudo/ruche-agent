@@ -76,11 +76,12 @@ const tests: [string, () => Promise<void>][] = [
     const root = path.parse(home).root;
     const parents = new Map<string, { name: string; directory: boolean; link: boolean }[]>();
     for (let folder = data; folder !== root; folder = path.dirname(folder)) {
-      parents.set(path.dirname(folder), [child(path.basename(folder)), child('outside')]);
+      parents.set(path.dirname(folder), [child(path.basename(folder)), child('outside'), child('locked.dat', false)]);
     }
     const read = windowsReadPolicy([root], data, (dir: string) => parents.get(dir) ?? []);
     assert.ok(!read.readonlyPaths.some((dir: string) => dir !== root && (dir === data || data.startsWith(dir + path.sep))));
     assert.ok(read.enumeratePaths.includes(path.dirname(data)));
+    assert.ok(!read.readonlyPaths.some((dir: string) => path.basename(dir) === 'locked.dat'));
   }],
   ['Windows startup and unapproved full access cannot launch commands', async () => {
     if (!isWindows) return;

@@ -65,8 +65,10 @@ export function windowsReadPolicy(drives: string[], data: string, list: ListChil
       // No automatic read grant through a junction/alias on the protected path.
       if (child.link) continue;
       const item = path.join(folder, child.name);
+      // An ancestor may contain locked system files (for example NTUSER.DAT).
+      // Do not request individual content grants there; a named project can
+      // still be explicitly authorized. Keep the ancestor metadata-only.
       if (child.directory) visit(item);
-      else if (!within(item, data)) readonlyPaths.push(item);
     }
   }
   for (const drive of drives) {
