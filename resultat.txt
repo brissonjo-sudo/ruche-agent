@@ -1,0 +1,31 @@
+0 échec(s)
+- installateur : 76.7 Mo
+- PASS installation (69.3 s)
+- fenêtre : 3.4 Mo ; total installé : 443 Mo, 20738 fichiers
+- PASS interface affichée dans la fenêtre (9.4 s)
+- PASS aucune console visible (1 node)
+- PASS la page ne peut pas commander Tauri ({"plugin:opener|open_path":"refusé : Command plugin:opener|open_path not allowed by ACL","plugin:window|close":"refusé : Command plugin:window|close not allowed by ACL","plugin:webview|create_webview_window":"refusé : Command plugin:webview|create_webview_window not allowed by ACL"})
+- PASS WebSocket
+- PASS lien externe (nouvel onglet) : navigateur habituel (2.9 s)
+- PASS lien externe (même page) : navigateur habituel, fenêtre intacte (1.3 s)
+- PASS lien file:// ignoré
+- PASS téléchargement (dossier Téléchargements)
+- presse-papiers : ok
+- micro : demande affichée
+- mémoire (privée) : Ruche Agent.exe x1 : 6 Mo ; msedgewebview2.exe x7 : 133 Mo ; node.exe x1 : 197 Mo ; conhost.exe x1 : 1 Mo
+- PASS deuxième clic : une seule application (1 fenêtre, 1 node)
+- PASS fermer la fenêtre arrête tout (0 / 0)
+- PASS relance (2.1 s)
+- PASS plantage de la fenêtre : le backend s'arrête aussi (0)
+- PASS port occupé : message dans la fenêtre (Another program, or another Ruche Agent, already uses its port. | Details: C:\Users\runneradmin\AppData\Local\ruche-agent.desktop\logs\backend.log)
+- PASS 25 lancements et arrêts à la suite (affichage de 2 à 2.1 s)
+- PASS mise à jour 1/5, application et serveur MCP ouverts (38.7 s, code 0, restants 0/0)
+- PASS mise à jour 2/5, application et serveur MCP ouverts (38.7 s, code 0, restants 0/0)
+- PASS mise à jour 3/5, application et serveur MCP ouverts (39.0 s, code 0, restants 0/0)
+- PASS mise à jour 4/5, application et serveur MCP ouverts (37.3 s, code 0, restants 0/0)
+- PASS mise à jour 5/5, application et serveur MCP ouverts (38.0 s, code 0, restants 0/0)
+- PASS réinstallation (36.0 s)
+- PASS lancement après mise à jour (2.1 s)
+- PASS désinstallation, application ouverte (10.2 s)
+- dossier de la fenêtre retiré : true
+- PASS données personnelles conservées

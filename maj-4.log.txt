@@ -1,0 +1,55 @@
+2027-01-02 12:06:04.462   Creating directory: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\msal-browser\types\custom_auth\core\auth_flow\jit\error_type
+2027-01-02 12:06:04.462   Creating directory: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\msal-browser\types\custom_auth\core\auth_flow\mfa\error_type
+2027-01-02 12:06:04.462   Creating directory: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\msal-browser\types\custom_auth\core\auth_flow\v2\error
+2027-01-02 12:06:04.464   Creating directory: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\msal-browser\types\custom_auth\core\error
+2027-01-02 12:06:04.470   Creating directory: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\msal-browser\types\custom_auth\get_account\auth_flow\error_type
+2027-01-02 12:06:04.472   Creating directory: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\msal-browser\types\custom_auth\reset_password\auth_flow\error_type
+2027-01-02 12:06:04.474   Creating directory: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\msal-browser\types\custom_auth\sign_in\auth_flow\error_type
+2027-01-02 12:06:04.476   Creating directory: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\msal-browser\types\custom_auth\sign_up\auth_flow\error_type
+2027-01-02 12:06:04.478   Creating directory: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\msal-browser\types\error
+2027-01-02 12:06:04.486   Creating directory: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\msal-common\types\error
+2027-01-02 12:06:04.488   Creating directory: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\msal-node\types\error
+2027-01-02 12:06:04.492   Creating directory: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\msal-node\types\retry
+2027-01-02 12:06:04.887   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\abort-controller\dist\browser\AbortError.js
+2027-01-02 12:06:04.894   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\abort-controller\dist\commonjs\AbortError.js
+2027-01-02 12:06:04.900   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\abort-controller\dist\esm\AbortError.js
+2027-01-02 12:06:04.903   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\abort-controller\dist\react-native\AbortError.js
+2027-01-02 12:06:05.140   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-process\dist\commonjs\errors.js
+2027-01-02 12:06:05.148   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-process\dist\esm\errors.js
+2027-01-02 12:06:05.170   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\browser\restError.js
+2027-01-02 12:06:05.176   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\browser\policies\defaultRetryPolicy.js
+2027-01-02 12:06:05.176   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\browser\policies\exponentialRetryPolicy.js
+2027-01-02 12:06:05.183   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\browser\policies\retryPolicy.js
+2027-01-02 12:06:05.184   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\browser\policies\systemErrorRetryPolicy.js
+2027-01-02 12:06:05.185   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\browser\policies\throttlingRetryPolicy.js
+2027-01-02 12:06:05.206   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\commonjs\restError.js
+2027-01-02 12:06:05.214   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\commonjs\policies\defaultRetryPolicy.js
+2027-01-02 12:06:05.214   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\commonjs\policies\exponentialRetryPolicy.js
+2027-01-02 12:06:05.219   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\commonjs\policies\retryPolicy.js
+2027-01-02 12:06:05.221   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\commonjs\policies\systemErrorRetryPolicy.js
+2027-01-02 12:06:05.221   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\commonjs\policies\throttlingRetryPolicy.js
+2027-01-02 12:06:05.243   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\esm\restError.js
+2027-01-02 12:06:05.249   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\esm\policies\defaultRetryPolicy.js
+2027-01-02 12:06:05.250   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\esm\policies\exponentialRetryPolicy.js
+2027-01-02 12:06:05.255   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\esm\policies\retryPolicy.js
+2027-01-02 12:06:05.257   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\esm\policies\systemErrorRetryPolicy.js
+2027-01-02 12:06:05.257   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\esm\policies\throttlingRetryPolicy.js
+2027-01-02 12:06:05.277   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\react-native\restError.js
+2027-01-02 12:06:05.283   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\react-native\policies\defaultRetryPolicy.js
+2027-01-02 12:06:05.283   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\react-native\policies\exponentialRetryPolicy.js
+2027-01-02 12:06:05.289   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Ruche Agent\backend-node\node_modules\@azure\core-rest-pipeline\dist\react-native\policies\retryPolicy.js
+2027-01-02 12:06:36.327   -- Icon entry --
+2027-01-02 12:06:36.327   Dest filename: C:\Users\runneradmin\Desktop\Ruche Agent.lnk
+2027-01-02 12:06:36.328   Creating the icon.
+2027-01-02 12:06:36.332   Successfully created the icon.
+2027-01-02 12:06:36.337   Saving uninstall information.
+2027-01-02 12:06:36.337   Renaming uninstaller.
+2027-01-02 12:06:36.337   Deleting uninstall key left over from previous non administrative install.
+2027-01-02 12:06:36.337   Creating new uninstall key: HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E0B7A52-3C1D-4F0E-9B7E-5A2C8D41F3A6}_is1
+2027-01-02 12:06:36.337   Writing uninstall key values.
+2027-01-02 12:06:36.338   Detected previous administrative 64-bit install? No
+2027-01-02 12:06:36.338   Detected previous administrative 32-bit install? No
+2027-01-02 12:06:36.718   Installation process succeeded.
+2027-01-02 12:06:36.718   Need to restart Windows? No
+2027-01-02 12:06:36.720   Deinitializing Setup.
+2027-01-02 12:06:36.724   Log closed.
