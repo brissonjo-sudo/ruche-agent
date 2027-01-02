@@ -18,6 +18,9 @@ const { runTool } = require('../agent/tools');
 const { isWindows } = require('../agent/platform');
 const { db } = require('../db');
 
+// Windows 10 and servers have no containers, Windows 11 does.
+const expected = !isWindows || os.version().startsWith('Windows 11');
+
 const project = path.join(home, 'mon projet é');
 const named = path.join(home, 'nomme');
 const outside = path.join(home, 'ailleurs');
@@ -31,7 +34,19 @@ const run = (command: string, args: object = {}, context = { projectDirs: [] as 
   withCommandContext(context, () => runRucheCodeAppTool('code_run_command', { command, ...args }, project));
 
 const tests: [string, () => Promise<void>][] = [
-  ['Linux and macOS protect commands, Windows runs them as before', async () => assert.equal(await isProtectionAvailable(), !isWindows)],
+  ['the system protects commands where it can', async () => assert.equal(await isProtectionAvailable(), expected)],
+  ['the folder of a conversation works like a project', async () => {
+    const workspace = path.join(home, '.ruche-agent', 'workspaces', 'un');
+    fs.mkdirSync(workspace, { recursive: true });
+    fs.writeFileSync(path.join(workspace, 'a.js'), `require('fs').writeFileSync('b.txt','x');console.log(require('./c').d, require('fs').realpathSync('.').length > 5)`);
+    fs.writeFileSync(path.join(workspace, 'c.js'), 'exports.d = 42');
+    const result = await runTool('execute_command', { command: 'node a.js' }, workspace);
+    assert.match(result, /42 true/, result);
+    fs.writeFileSync(path.join(workspace, 'e.js'), `const fs = require('fs'); for (const f of ['app.db', 'protection/x']) try { fs.readFileSync('../../' + f); console.log('LU ' + f) } catch (e) { console.log(e.code) }`);
+    fs.mkdirSync(path.join(home, '.ruche-agent', 'protection'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.ruche-agent', 'protection', 'x'), '');
+    if (expected) assert.doesNotMatch(await runTool('execute_command', { command: 'node e.js' }, workspace), /LU/);
+  }],
   ['work inside the project is not affected', async () => {
     script('travail.js', `
       const fs = require('fs'), cp = require('child_process'), os = require('os'), path = require('path');
@@ -55,7 +70,7 @@ const tests: [string, () => Promise<void>][] = [
     assert.ok(fs.existsSync(path.join(project, 'node_modules', 'is-number', 'package.json')));
   }],
   ['nothing else of the computer can be changed', async () => {
-    if (isWindows) return;
+    if (!expected) return;
     script('sortie.js', `
       const fs = require('fs'), dir = ${JSON.stringify(outside)}, file = ${JSON.stringify(kept)}, done = [];
       const attempt = (name, fn) => { try { fn(); done.push(name); } catch (e) { console.log(e.code); } };
@@ -74,18 +89,23 @@ const tests: [string, () => Promise<void>][] = [
     const main = await runTool('execute_command', { command: `echo x > "${path.join(outside, 'b.txt')}"` }, project);
     assert.ok(!fs.existsSync(path.join(outside, 'b.txt')) && /full_access/.test(main) && !/ctypes|landlock/i.test(main), main);
   }],
-  ['keys cannot be read on Linux and macOS', async () => {
-    if (isWindows) return;
+  ['keys cannot be read', async () => {
+    if (!expected) return;
     const result = await run(`cat "${path.join(home, '.ssh', 'id_rsa')}"; ls "${home}"`);
     assert.ok(!result.includes('CLE-SECRETE') && result.includes('ailleurs'), result);
   }],
   ['commands reach other programs, but not the settings of this app', async () => {
-    if (isWindows) return;
+    if (!expected) return;
     const servers = [38417, 38418].map((port) => http.createServer((_, res) => res.end('ouvert')).listen(port, '127.0.0.1'));
     try {
-      const ask = (port: number) => run(`curl -s -m 5 http://127.0.0.1:${port}/`, { full_access: false });
-      assert.match(await ask(38418), /ouvert/);
-      assert.doesNotMatch(await ask(38417), /ouvert/);
+      script('demande.js', `fetch('http://127.0.0.1:' + process.argv[2], { signal: AbortSignal.timeout(5000) }).then((r) => r.text()).then(console.log, (e) => console.log('localhost', e.name, 'failed'))`);
+      const [other, own] = [await run('node demande.js 38418'), await run('node demande.js 38417')];
+      assert.doesNotMatch(own, /ouvert/);
+      // Windows closes all of them, or none: the agent is told how to go on.
+      if (isWindows) assert.match(other, /full_access/, other);
+      else assert.match(other, /ouvert/);
+      script('interne.js', `const s = require('http').createServer((q, r) => r.end('interne')).listen(0, '127.0.0.1', async () => { console.log(await (await fetch('http://127.0.0.1:' + s.address().port)).text()); process.exit(); })`);
+      assert.match(await run('node interne.js'), /interne/);
     } finally {
       servers.forEach((server) => server.close());
     }
@@ -97,6 +117,19 @@ const tests: [string, () => Promise<void>][] = [
     assert.ok(fs.existsSync(target));
     await run(write(path.join(named, 'a.txt')), {}, { projectDirs: [named], acceptedByPerson: false });
     assert.ok(fs.existsSync(path.join(named, 'a.txt')));
+  }],
+  ['commands that need Windows itself still work', async () => {
+    if (!isWindows) return;
+    assert.match(await run('(Get-CimInstance Win32_OperatingSystem).Caption'), /Windows/);
+    assert.match(await run('& "C:\\Program Files\\Git\\bin\\bash.exe" -c "echo a | tr a b"'), /\nb/);
+  }],
+  ['a large environment works', async () => {
+    process.env.GRANDE = 'x'.repeat(30_000);
+    try {
+      assert.match(await run('node -p "process.env.GRANDE.length"'), /30000/);
+    } finally {
+      delete process.env.GRANDE;
+    }
   }],
   ['a command that takes too long is stopped', async () => {
     script('long.js', `require('child_process').spawn(process.execPath, ['-e', 'setTimeout(()=>require("fs").writeFileSync("trop-tard.txt","x"),6000)'], { stdio: 'inherit' }); setTimeout(() => {}, 60000);`);
