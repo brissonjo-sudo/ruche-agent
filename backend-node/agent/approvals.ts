@@ -3,6 +3,8 @@ import path from 'path';
 import { everydayCommandKind } from './everyday-commands';
 import { checkAddresses, typesOwnWords } from './address-check';
 import { isIsolationOn } from './sandbox';
+import { isWindows } from './platform';
+import { windowsUnrestrictedCommand } from './windows-protection-policy';
 import {
   hasUnknownRecipient,
   isDangerousCommand,
@@ -189,7 +191,7 @@ export function approvalFor(
   context?: ApprovalContext
 ): Approval {
   const kind = sensitiveActionKind(toolName, args, isMcp);
-  if (kind === 'protection') return 'person';
+  if (kind === 'protection' || (isWindows && windowsUnrestrictedCommand(toolName, args, isMcp))) return 'person';
   if (readSetting(ENABLED_KEY) === 'false') return 'none';
   if (!kind) {
     if (!context) return 'none';
@@ -215,5 +217,6 @@ export function requiresApproval(
 // "Always allow" is only offered where it would have an effect.
 export function canAlwaysAllow(toolName: string, args: Record<string, unknown>, isMcp: boolean): boolean {
   const kind = sensitiveActionKind(toolName, args, isMcp);
-  return kind !== null && kind !== 'protection' && !leavesIsolation(toolName, args);
+  return kind !== null && kind !== 'protection' && !leavesIsolation(toolName, args)
+    && !(isWindows && windowsUnrestrictedCommand(toolName, args, isMcp));
 }

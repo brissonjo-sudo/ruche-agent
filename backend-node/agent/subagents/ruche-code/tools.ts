@@ -187,7 +187,7 @@ async function toolRunCommand(args: Record<string, unknown>, workspaceDir: strin
   if (GUI_POPUP_PATTERN.test(command)) {
     return "Refused: this command would pop up a native GUI dialog on the user's screen -- never do this. Report progress in your normal reply text instead.";
   }
-  const cwd = typeof args.cwd === 'string' && args.cwd.trim() ? args.cwd.trim() : workspaceDir;
+  const cwd = typeof args.cwd === 'string' && args.cwd.trim() ? path.resolve(workspaceDir, args.cwd.trim()) : workspaceDir;
   const requestedTimeout = typeof args.timeout_ms === 'number' ? args.timeout_ms : DEFAULT_TIMEOUT_MS;
   const timeoutMs = Math.min(Math.max(requestedTimeout, 1000), MAX_TIMEOUT_MS);
   const { env, withheld } = buildCommandEnv(command, args.secrets, getSecretsEnv());

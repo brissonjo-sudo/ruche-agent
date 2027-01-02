@@ -4,11 +4,12 @@ import fs from 'fs';
 import path from 'path';
 import { promisify } from 'util';
 import { DATA_DIR as dataDir } from '../data-dir';
+import { windowsApplicationPolicy, windowsReadPolicy } from './windows-protection-policy';
 
 // The protection of commands on Windows 11: the containers Microsoft makes for
 // this (https://github.com/microsoft/mxc, MIT). One program of their package is
 // enough. It is fetched in the background by the computers that can use it, and
-// commands run as they did before until it is there.
+// protected commands are refused until it is ready.
 const VERSION = '1.3.0';
 const PACKAGE = `https://registry.npmjs.org/@microsoft/mxc-sdk/-/mxc-sdk-${VERSION}.tgz`;
 const PACKAGE_SHA512 = 'E8JQKWf3D5E82lvrNF6UiCyR5NDjK7jXOokg7zZWWGmDhLTHZJ1K67Xr7XKgpfWimKEn82UJDPPHqca2WWzQ2Q==';
@@ -66,17 +67,10 @@ export async function prepareContainers(): Promise<boolean> {
 
 const isOnDisk = (target: string): boolean => drives.some((drive) => target.toLowerCase().startsWith(drive.toLowerCase()));
 
-// Everything can be read except what is hidden, as on the other systems. The
-// root of a disk does not include its folders.
-function readablePaths(): string[] {
-  return drives.flatMap((drive) => {
-    try {
-      const folders = fs.readdirSync(drive, { withFileTypes: true }).filter((entry) => entry.isDirectory());
-      return [drive, ...folders.map((entry) => path.join(drive, entry.name))];
-    } catch {
-      return [];
-    }
-  });
+function listChildren(directory: string) {
+  return fs.readdirSync(directory, { withFileTypes: true }).map((entry) => ({
+    name: entry.name, directory: entry.isDirectory(), link: entry.isSymbolicLink()
+  }));
 }
 
 // As Windows programs split their command line, and as node writes it.
@@ -91,20 +85,45 @@ const MAX_VARIABLE = 32_000;
 export function containerInvocation(
   shell: Invocation, cwd: string, env: NodeJS.ProcessEnv, writable: string[], hidden: string[]
 ): (Invocation & { env: NodeJS.ProcessEnv }) | null {
+  // Recheck the executable, not just the startup probe. A missing, changed
+  // or unreadable program is a failed preparation, not a native fallback.
+  try {
+    if (!isGenuine(PROGRAM)) return null;
+  } catch {
+    return null;
+  }
   if (![cwd, ...writable].every(isOnDisk)) return null;
+  const data = fs.realpathSync.native(dataDir);
+  const app = windowsApplicationPolicy(data, writable, listChildren);
+  const read = windowsReadPolicy(drives, data, listChildren, writable);
+  // Some BaseContainer hosts fall back to the volume root when creating a
+  // process whose working directory has a denied ancestor. Establish the
+  // requested location inside the shell and stop before the command if it
+  // cannot be reached. Do not widen the filesystem grants to fix a cwd.
+  const args = [...shell.args];
+  if (path.basename(shell.file).toLowerCase() === 'powershell.exe' &&
+      args.length >= 2 && args[args.length - 2].toLowerCase() === '-command') {
+    const literal = "'" + cwd.replace(/'/g, "''") + "'";
+    args[args.length - 1] = 'Set-Location -LiteralPath ' + literal + ' -ErrorAction Stop; ' +
+      'if ((Get-Location).ProviderPath -ne ' + literal + ') { throw "Requested working directory unavailable" }; ' +
+      args[args.length - 1];
+  }
   const request = Buffer.from(JSON.stringify({
     version: '1.0.0',
     containment: 'processcontainer',
     process: {
-      commandLine: [shell.file, ...shell.args].map(quoteArgument).join(' '),
+      commandLine: [shell.file, ...args].map(quoteArgument).join(' '),
       cwd,
       env: Object.entries(env).filter(([, value]) => value !== undefined).map(([name, value]) => `${name}=${value}`)
     },
-    filesystem: { readwritePaths: writable, readonlyPaths: readablePaths(), deniedPaths: hidden },
+    filesystem: { readwritePaths: writable, readonlyPaths: read.readonlyPaths, deniedPaths: [...new Set([...hidden, ...app.deniedPaths])] },
+    // The pinned SDK supports metadata-only enumeration on capable hosts.
+    // If the host cannot enforce it, MXC rejects rather than widening access.
+    processContainer: { filesystem: { enumeratePaths: [...new Set([...read.enumeratePaths, ...app.enumeratePaths])] } },
     // The internet and the local network, but not the programs of this
     // computer: this app is one of them, and its settings hold the rules.
     network: { egress: { default: 'allow' }, ingress: { default: 'allow', hostLoopback: 'deny' } },
-    ui: { disable: false, clipboard: 'all', injection: false }
+    ui: { disable: false, clipboard: 'none', injection: false }
   })).toString('base64');
   if (request.length < MAX_VARIABLE) return { file: PROGRAM, args: ['--config-env'], env: { ...env, MXC_CONFIG_BASE64: request } };
   const file = path.join(DIR, `${randomUUID()}.json`);

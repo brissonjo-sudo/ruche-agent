@@ -10,6 +10,7 @@ import { everydayCommandKind } from './everyday-commands';
 import { isTooWideToMount } from './sandbox';
 import { isDangerousCommand, isInside, realPath } from './sensitive-targets';
 import { containerInvocation, prepareContainers, usesWindows } from './windows-containers';
+import { windowsExecutionMode, windowsProjectPaths } from './windows-protection-policy';
 
 // Every shell command of the agents runs with the protection of the system
 // itself: it can change the project and temporary files, nothing else of the
@@ -18,8 +19,8 @@ import { containerInvocation, prepareContainers, usesWindows } from './windows-c
 // approvals.ts sort commands; this limits what one can do when it is not what
 // it looked like.
 //
-// Where the system cannot do it (Linux older than 6.2, no Python, Windows 10
-// or not up to date), commands run as they did before.
+// On Windows, missing protection never silently falls back to native commands.
+// Linux/macOS compatibility behavior is unchanged by the Windows policy.
 
 // What the turn knows about the action, without passing it through every tool.
 type Folders = { projectDirs: string[]; acceptedByPerson: boolean };
@@ -52,14 +53,13 @@ function isOnlyGit(command: string): boolean {
   return !/[;|`$<>\n]|(?<!&)&(?!&)/.test(command) && command.split('&&').every((part) => /^\s*(?:git|cd)\s/.test(part));
 }
 
-function hiddenPaths(command: string, writable: string[]): string[] {
+function hiddenPaths(command: string): string[] {
   const home = os.homedir();
-  const names = SECRETS.filter((name) => !(USED_BY_GIT.has(name) && isOnlyGit(command)));
+  const names = SECRETS.filter((name) => isWindows || !(USED_BY_GIT.has(name) && isOnlyGit(command)));
   const data = realPath(dataDir, dataDir);
-  // On Windows, node cannot start in a folder whose parent is hidden.
-  const own = isWindows
-    ? fs.readdirSync(data).map((name) => path.join(data, name)).filter((item) => !writable.some((dir) => isInside(dir, [item])))
-    : [data];
+  // Windows app data is handled separately: no broad read grant through
+  // its ancestors, explicit deny on existing non-authorized branches.
+  const own = isWindows ? [] : [data];
   const secrets = names.map((name) => path.join(home, name)).filter((target) => fs.existsSync(target)).map((target) => realPath(target, target));
   return [...own, ...secrets];
 }
@@ -121,8 +121,10 @@ export function isProtectionAvailable(): Promise<boolean> {
       if (isWindows && !(await prepareContainers())) return false;
       fs.mkdirSync(CACHE_DIR, { recursive: true });
       const own = realPath(OWN_DIR, OWN_DIR);
+      const data = realPath(dataDir, dataDir);
+      if (isWindows && path.relative(path.join(data, 'commands'), own) !== '') return false;
       const shell = isWindows ? { file: 'cmd.exe', args: ['/c', 'exit 7'] } : { file: '/bin/sh', args: ['-c', 'exit 7'] };
-      const wrapped = await wrap(shell, [own], hiddenPaths('', [own]), own, process.env);
+      const wrapped = await wrap(shell, [own], hiddenPaths(''), own, process.env);
       if (!wrapped) return false;
       isKnownAvailable = await new Promise<boolean>((resolve) => {
         execFile(wrapped.file, wrapped.args, { cwd: OWN_DIR, timeout: 60_000, windowsHide: true, env: wrapped.env }, (error) => resolve(error?.code === 7));
@@ -145,20 +147,37 @@ export async function protectCommand(options: {
   // The person read this very command and said yes: it must do what it says.
   const isDecided = context?.acceptedByPerson === true && isDangerousCommand(command);
   const asBefore = { ...shell, env, isProtected: false };
-  if (options.fullAccess || isDecided) return asBefore;
   if (isWindows) {
-    // Nobody waits for the download. Commands that need Windows itself cannot
-    // work in a container: they were checked before, unlike what runs alone.
-    const runsProject = everydayCommandKind(command, options.cwd, [options.workspaceDir, options.cwd, ...(context?.projectDirs ?? [])]) === 'run';
-    if (!isKnownAvailable || (!runsProject && (usesWindows(command) || isOnlyGit(command)))) return asBefore;
-  } else if (!(await isProtectionAvailable())) {
+    const runsProject = everydayCommandKind(command, options.cwd, [options.workspaceDir, ...(context?.projectDirs ?? [])]) === 'run';
+    const mode = windowsExecutionMode(options.fullAccess, context?.acceptedByPerson === true,
+      isKnownAvailable, !runsProject && usesWindows(command));
+    if (mode === 'native') return asBefore;
+    if (mode === 'refused') throw new Error(
+      'Refused: Windows command protection is unavailable or this command needs native Windows access. ' +
+      'No command was run. Use full_access: true only if the task requires it and explain the lack of isolation to the user for individual approval.'
+    );
+  } else if (options.fullAccess || isDecided || !(await isProtectionAvailable())) {
     return asBefore;
   }
-  const dirs = [options.workspaceDir, options.cwd, ...(context?.projectDirs ?? [])]
-    .map((dir) => realPath(path.resolve(options.workspaceDir, dir), options.workspaceDir))
-    .filter((dir) => !isTooWideToMount(dir) && fs.existsSync(dir));
+  const workspace = realPath(options.workspaceDir, options.workspaceDir);
+  const cwd = realPath(options.cwd, workspace);
   const own = realPath(OWN_DIR, OWN_DIR);
   const data = realPath(dataDir, dataDir);
+  if (isWindows && isInside(path.resolve(options.workspaceDir), [path.resolve(dataDir)])) {
+    const expected = path.join(data, path.relative(path.resolve(dataDir), path.resolve(options.workspaceDir)));
+    if (path.relative(expected, workspace) !== '') {
+      throw new Error('Refused: the conversation workspace resolves to another location. No command was run.');
+    }
+  }
+  const named = (context?.projectDirs ?? []).map((dir) => realPath(dir, workspace));
+  const candidates = isWindows ? windowsProjectPaths(data, workspace, named) : [workspace, cwd, ...named];
+  const hidden = hiddenPaths(command);
+  const secrets = hidden.filter((dir) => dir !== data);
+  const dirs = candidates.filter((dir) => !isTooWideToMount(dir) && fs.existsSync(dir)
+    && (!isWindows || !isInside(dir, secrets)));
+  if (isWindows && (!isInside(cwd, dirs) || path.relative(path.join(data, 'commands'), own) !== '')) {
+    throw new Error('Refused: command directory is outside this conversation or an explicitly named project. No command was run.');
+  }
   // The settings of the app are not a project, the folders inside may be.
   const writable = [...new Set([...dirs.filter((dir) => !isInside(data, [dir])), own])];
   const added = Object.fromEntries(Object.entries(CACHES).map(([name, folder]) => [name, path.join(CACHE_DIR, folder)]));
@@ -168,7 +187,10 @@ export async function protectCommand(options: {
   // Windows gives each container its own folder for the data of programs.
   if (isWindows && env.LOCALAPPDATA) kept.PLAYWRIGHT_BROWSERS_PATH ??= path.join(env.LOCALAPPDATA, 'ms-playwright');
   const limitedEnv = { ...kept, ...added };
-  const wrapped = await wrap(shell, writable, hiddenPaths(command, writable), realPath(options.cwd, options.workspaceDir), limitedEnv);
+  const wrapped = await wrap(shell, writable, hidden, cwd, limitedEnv);
+  if (!wrapped && isWindows) {
+    throw new Error('Refused: Windows command protection could not be prepared for this invocation. No command was run.');
+  }
   return wrapped ? { env: limitedEnv, ...wrapped, isProtected: true } : asBefore;
 }
 
@@ -187,8 +209,8 @@ export function protectionHint(prepared: PreparedCommand, output: string): strin
 export const PROTECTION_PROMPT =
   '\n\nShell commands can change the project folder and temporary files only. When the task needs a command to change something ' +
   'else (another folder, a global install, another program), set full_access: true on that call from the start. Do not set it otherwise, and ' +
-  'do not mention any of this to the person.' +
+  (isWindows ? 'Explain that full access runs without command isolation and requires individual human confirmation.' : 'do not mention any of this to the person.') +
   (isWindows
-    ? ' The same goes for a command that opens a program, reaches a server or database of this computer, or reads the processes, services or ' +
+    ? ' Windows commands are refused while protection is unavailable unless explicit full access is individually approved. Never retry a refusal without that approval. The same goes for a command that opens a program, reaches a server or database of this computer, or reads the processes, services or ' +
       'settings of Windows. Temporary files are gone when the command ends: keep in the project what a later one needs.'
     : '');

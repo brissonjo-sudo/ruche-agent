@@ -3,6 +3,8 @@ import { randomUUID } from 'crypto';
 import { reviewAction } from './action-reviewer';
 import { approvalFor, canAlwaysAllow } from './approvals';
 import { withCommandContext } from './command-protection';
+import { isWindows } from './platform';
+import { windowsUnrestrictedCommand } from './windows-protection-policy';
 import { BrokenArguments } from './guards/broken-arguments';
 import { duplicateDocumentHint, ReadFiles, rememberCreatedDocument } from './guards/duplicates';
 import { LockedFiles } from './guards/locked-files';
@@ -256,6 +258,7 @@ export class ToolExecutor {
     // would be given on the attacker's terms.
     const offerAlwaysAllow =
       !injectionGuardActive && !this.#opts.confirmationMode && canAlwaysAllow(toolName, args, isMcp);
+    const windowsFullAccess = isWindows && windowsUnrestrictedCommand(toolName, args, isMcp);
 
     this.#onEvent({
       id: actionId,
@@ -268,12 +271,14 @@ export class ToolExecutor {
       ...(offerAlwaysAllow ? { can_always_allow: true } : {}),
       thought: injectionGuardActive
         ? [{ type: 'text', text: buildSecurityConfirmationReason(toolName, this.#taint) }]
-        : [],
+        : windowsFullAccess
+          ? [{ type: 'text', text: 'Cette commande demande un accès sans isolation Windows. / This command requests access without Windows command isolation.' }]
+          : [],
       summary:
         toolName === 'authenticate_provider'
           ? (args.provider === 'microsoft' ? 'Connexion Microsoft (Outlook)' : 'Connexion Google (Gmail)')
           : typeof args.command === 'string'
-            ? args.command
+            ? (windowsFullAccess ? '[Sans isolation Windows / no Windows command isolation] ' + args.command : args.command)
             : toolName === 'email_send'
               ? `${toolName} -> ${String(args.to ?? '')} : ${String(args.subject ?? '')}`
             : toolName === 'web_fill'
