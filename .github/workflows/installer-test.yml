@@ -1,0 +1,42 @@
+name: Desktop window test (temporary)
+on:
+  push:
+    branches: [test/desktop]
+permissions:
+  contents: write
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --version=6.7.1 -y --no-progress; if ($LASTEXITCODE) { choco install innosetup -y --no-progress } }
+          Get-ChildItem "${env:ProgramFiles(x86)}","$env:ProgramFiles" -Filter "Inno*" | % FullName
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/target
+          key: tauri-${{ hashFiles('desktop/Cargo.lock') }}
+      - run: node installer/build.js
+      - run: node .github/e2e/desktop.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RucheAgent-Setup
+          path: installer/output/*.exe
+          compression-level: 0
+          retention-days: 14
+      - name: Publish the report on the fork
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p shots /tmp/out && (cd shots && for f in *.log; do (grep -m 40 -iE "restartmanager|shut|error|fail|retry|Prepar|process exit" "$f" || true; tail -15 "$f") > "$f.txt"; rm "$f"; done); cp -r shots/* /tmp/out/ && cd /tmp/out && git init -q && git checkout -q -b s && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm report --allow-empty
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "s:refs/heads/test/desktop-report"
