@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ruche Agent
+Comment=Local AI assistant
+Comment[fr]=Assistant IA local
+Exec=ruche-agent
+Icon=ruche-agent
+Terminal=false
+Categories=Office;Utility;
+StartupWMClass=ruche-agent

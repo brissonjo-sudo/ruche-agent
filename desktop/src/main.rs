@@ -16,6 +16,11 @@ use tauri_plugin_opener::OpenerExt;
 
 const LISTENING: &str = "Node backend listening on ";
 
+// On Linux and macOS the backend stops when its input closes, which happens as
+// soon as this process ends, even in a crash. Windows uses a job, see below.
+#[cfg(unix)]
+const START_AND_FOLLOW: &str = "process.stdin.resume().on('end', () => process.exit()); require('./dist/server.js')";
+
 struct Backend(Mutex<Child>);
 
 struct Log {
@@ -33,17 +38,19 @@ impl Log {
 }
 
 fn start_backend(root: &Path) -> std::io::Result<Child> {
-    let node = root.join("node");
+    let node = root.join(if cfg!(windows) { "node/node.exe" } else { "node/bin/node" });
     // Agents and MCP servers run `node` and `npx`, which may not be installed here.
-    let mut path = vec![node.clone()];
+    let mut path = vec![node.with_file_name("")];
     path.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
 
-    let mut command = Command::new(node.join("node.exe"));
+    let mut command = Command::new(node);
+    #[cfg(windows)]
+    command.arg("dist/server.js").stdin(Stdio::null());
+    #[cfg(unix)]
+    command.args(["-e", START_AND_FOLLOW]).stdin(Stdio::piped());
     command
-        .arg(Path::new("dist").join("server.js"))
         .current_dir(root.join("backend-node"))
         .env("PATH", env::join_paths(path).expect("PATH entries come from PATH itself"))
-        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(windows)]

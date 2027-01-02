@@ -1,0 +1,13 @@
+Package: ruche-agent
+Version: $VERSION
+Architecture: $ARCH
+Installed-Size: $SIZE
+Maintainer: Anis Sadji <350836458+anis-sadji@users.noreply.github.com>
+Homepage: https://github.com/anis-sadji/Ruche-agent
+Depends: libwebkit2gtk-4.1-0, libgtk-3-0, xdg-utils
+Recommends: gstreamer1.0-plugins-good
+Section: utils
+Priority: optional
+Description: Local AI assistant
+ Ruche Agent works with a local or an online AI model. It edits files, browses
+ the web and runs tasks. Conversations stay on this computer.
