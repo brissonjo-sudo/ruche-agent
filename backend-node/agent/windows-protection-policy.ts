@@ -15,23 +15,74 @@ export function windowsProjectPaths(data: string, workspace: string, named: stri
   ))];
 }
 
-// MXC v1.3.0 documents that explicit readwrite children of a denied parent
-// remain accessible. Deny the whole app root, not a snapshot of its children:
-// even a conversation created after launch stays outside the grant.
-// Parent traversal uses metadata-only enumeration, never a broad content grant.
-// https://github.com/microsoft/mxc/blob/v1.3.0/docs/schema.md#overlapping-paths-for-windows-basecontainer
-export function windowsApplicationPolicy(data: string, writable: string[]): {
+// Keep application ancestors traversable via metadata-only grants. Explicit
+// denies for existing, non-authorized branches (including sibling workspaces)
+// take precedence over implicit Windows group grants. Never give these
+// ancestors a broad read-only content grant.
+export type Child = { name: string; directory: boolean; link: boolean };
+export type ListChildren = (directory: string) => Child[];
+
+export function windowsApplicationPolicy(data: string, writable: string[], list: ListChildren): {
   deniedPaths: string[]; enumeratePaths: string[];
 } {
-  const enumerate = new Set<string>();
-  for (const dir of writable) {
-    if (path.relative(dir, data) === '' || !within(dir, data)) continue;
-    for (let parent = path.dirname(dir); within(parent, data); parent = path.dirname(parent)) {
-      enumerate.add(parent);
-      if (path.relative(parent, data) === '') break;
+  const deniedPaths: string[] = [];
+  const enumeratePaths: string[] = [];
+  function visit(folder: string): void {
+    enumeratePaths.push(folder);
+    for (const child of list(folder)) {
+      const item = path.join(folder, child.name);
+      if (child.link) {
+        deniedPaths.push(item);
+      } else if (writable.some((dir) => within(item, dir))) {
+        continue;
+      } else if (child.directory && writable.some((dir) => within(dir, item))) {
+        visit(item);
+      } else {
+        deniedPaths.push(item);
+      }
     }
   }
-  return { deniedPaths: [data], enumeratePaths: [...enumerate] };
+  visit(data);
+  return { deniedPaths, enumeratePaths };
+}
+
+// A broad read-only grant on C:\Users would otherwise transitively include
+// app data. Split grants along the canonical path to that root, preserving
+// outside content and only granting metadata for its ancestors.
+export function windowsReadPolicy(drives: string[], data: string, list: ListChildren): {
+  readonlyPaths: string[]; enumeratePaths: string[];
+} {
+  const readonlyPaths: string[] = [];
+  const enumeratePaths: string[] = [];
+  function visit(folder: string): void {
+    if (path.relative(folder, data) === '') return;
+    if (!within(data, folder)) {
+      readonlyPaths.push(folder);
+      return;
+    }
+    enumeratePaths.push(folder);
+    for (const child of list(folder)) {
+      // No automatic read grant through a junction/alias on the protected path.
+      if (child.link) continue;
+      const item = path.join(folder, child.name);
+      if (child.directory) visit(item);
+      else if (!within(item, data)) readonlyPaths.push(item);
+    }
+  }
+  for (const drive of drives) {
+    // MXC volume-root grants do not cascade to children.
+    readonlyPaths.push(drive);
+    if (within(data, drive)) {
+      for (const child of list(drive)) if (!child.link && child.directory) visit(path.join(drive, child.name));
+    } else {
+      try {
+        for (const child of list(drive)) if (!child.link && child.directory) readonlyPaths.push(path.join(drive, child.name));
+      } catch {
+        // An unrelated unavailable drive receives no child grants.
+      }
+    }
+  }
+  return { readonlyPaths, enumeratePaths };
 }
 
 export function windowsUnrestrictedCommand(toolName: string, args: Record<string, unknown>, isMcp: boolean): boolean {

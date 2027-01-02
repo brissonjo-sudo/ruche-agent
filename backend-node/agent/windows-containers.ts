@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { promisify } from 'util';
 import { DATA_DIR as dataDir } from '../data-dir';
-import { windowsApplicationPolicy } from './windows-protection-policy';
+import { windowsApplicationPolicy, windowsReadPolicy } from './windows-protection-policy';
 
 // The protection of commands on Windows 11: the containers Microsoft makes for
 // this (https://github.com/microsoft/mxc, MIT). One program of their package is
@@ -67,17 +67,10 @@ export async function prepareContainers(): Promise<boolean> {
 
 const isOnDisk = (target: string): boolean => drives.some((drive) => target.toLowerCase().startsWith(drive.toLowerCase()));
 
-// Everything can be read except what is hidden, as on the other systems. The
-// root of a disk does not include its folders.
-function readablePaths(): string[] {
-  return drives.flatMap((drive) => {
-    try {
-      const folders = fs.readdirSync(drive, { withFileTypes: true }).filter((entry) => entry.isDirectory());
-      return [drive, ...folders.map((entry) => path.join(drive, entry.name))];
-    } catch {
-      return [];
-    }
-  });
+function listChildren(directory: string) {
+  return fs.readdirSync(directory, { withFileTypes: true }).map((entry) => ({
+    name: entry.name, directory: entry.isDirectory(), link: entry.isSymbolicLink()
+  }));
 }
 
 // As Windows programs split their command line, and as node writes it.
@@ -100,7 +93,9 @@ export function containerInvocation(
     return null;
   }
   if (![cwd, ...writable].every(isOnDisk)) return null;
-  const app = windowsApplicationPolicy(fs.realpathSync.native(dataDir), writable);
+  const data = fs.realpathSync.native(dataDir);
+  const app = windowsApplicationPolicy(data, writable, listChildren);
+  const read = windowsReadPolicy(drives, data, listChildren);
   // Some BaseContainer hosts fall back to the volume root when creating a
   // process whose working directory has a denied ancestor. Establish the
   // requested location inside the shell and stop before the command if it
@@ -121,10 +116,10 @@ export function containerInvocation(
       cwd,
       env: Object.entries(env).filter(([, value]) => value !== undefined).map(([name, value]) => `${name}=${value}`)
     },
-    filesystem: { readwritePaths: writable, readonlyPaths: readablePaths(), deniedPaths: [...new Set([...hidden, ...app.deniedPaths])] },
+    filesystem: { readwritePaths: writable, readonlyPaths: read.readonlyPaths, deniedPaths: [...new Set([...hidden, ...app.deniedPaths])] },
     // The pinned SDK supports metadata-only enumeration on capable hosts.
     // If the host cannot enforce it, MXC rejects rather than widening access.
-    processContainer: { filesystem: { enumeratePaths: app.enumeratePaths } },
+    processContainer: { filesystem: { enumeratePaths: [...new Set([...read.enumeratePaths, ...app.enumeratePaths])] } },
     // The internet and the local network, but not the programs of this
     // computer: this app is one of them, and its settings hold the rules.
     network: { egress: { default: 'allow' }, ingress: { default: 'allow', hostLoopback: 'deny' } },

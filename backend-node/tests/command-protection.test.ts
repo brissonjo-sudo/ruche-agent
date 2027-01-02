@@ -18,7 +18,7 @@ const { runTool } = require('../agent/tools');
 const { isWindows } = require('../agent/platform');
 const { db } = require('../db');
 const { approvalFor, canAlwaysAllow } = require('../agent/approvals');
-const { windowsExecutionMode, windowsProjectPaths, windowsApplicationPolicy, windowsUnrestrictedCommand } = require('../agent/windows-protection-policy');
+const { windowsExecutionMode, windowsProjectPaths, windowsApplicationPolicy, windowsReadPolicy, windowsUnrestrictedCommand } = require('../agent/windows-protection-policy');
 
 // Windows 10 and servers have no containers, Windows 11 does.
 const expected = !isWindows || os.version().startsWith('Windows 11');
@@ -65,9 +65,22 @@ const tests: [string, () => Promise<void>][] = [
     assert.deepEqual(windowsProjectPaths(data, active, [peer, data, home, named]), [active, named]);
     assert.deepEqual(windowsProjectPaths(data, path.dirname(active), [named]), []);
     assert.deepEqual(windowsProjectPaths(data, cache, [named]), []);
-    const policy = windowsApplicationPolicy(data, [active, cache, named]);
-    assert.deepEqual(policy.deniedPaths, [data]);
+    const child = (name: string, directory = true) => ({ name, directory, link: false });
+    const children = new Map([
+      [data, [child('workspaces'), child('commands'), child('app.db', false)]],
+      [path.dirname(active), [child('active'), child('peer')]],
+    ]);
+    const policy = windowsApplicationPolicy(data, [active, cache, named], (dir: string) => children.get(dir) ?? []);
+    assert.deepEqual(new Set(policy.deniedPaths), new Set([peer, path.join(data, 'app.db')]));
     assert.deepEqual(new Set(policy.enumeratePaths), new Set([data, path.dirname(active)]));
+    const root = path.parse(home).root;
+    const parents = new Map<string, { name: string; directory: boolean; link: boolean }[]>();
+    for (let folder = data; folder !== root; folder = path.dirname(folder)) {
+      parents.set(path.dirname(folder), [child(path.basename(folder)), child('outside')]);
+    }
+    const read = windowsReadPolicy([root], data, (dir: string) => parents.get(dir) ?? []);
+    assert.ok(!read.readonlyPaths.some((dir: string) => dir !== root && (dir === data || data.startsWith(dir + path.sep))));
+    assert.ok(read.enumeratePaths.includes(path.dirname(data)));
   }],
   ['Windows startup and unapproved full access cannot launch commands', async () => {
     if (!isWindows) return;

@@ -57,8 +57,9 @@ function hiddenPaths(command: string): string[] {
   const home = os.homedir();
   const names = SECRETS.filter((name) => isWindows || !(USED_BY_GIT.has(name) && isOnlyGit(command)));
   const data = realPath(dataDir, dataDir);
-  // Windows also needs metadata-only parent traversal (configured in MXC).
-  const own = [data];
+  // Windows app data is handled separately: no broad read grant through
+  // its ancestors, explicit deny on existing non-authorized branches.
+  const own = isWindows ? [] : [data];
   const secrets = names.map((name) => path.join(home, name)).filter((target) => fs.existsSync(target)).map((target) => realPath(target, target));
   return [...own, ...secrets];
 }
