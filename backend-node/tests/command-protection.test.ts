@@ -17,6 +17,8 @@ const { runRucheCodeAppTool } = require('../agent/subagents/ruche-code/tools');
 const { runTool } = require('../agent/tools');
 const { isWindows } = require('../agent/platform');
 const { db } = require('../db');
+const { approvalFor, canAlwaysAllow } = require('../agent/approvals');
+const { windowsExecutionMode, windowsProjectPaths, windowsApplicationPolicy, windowsUnrestrictedCommand } = require('../agent/windows-protection-policy');
 
 // Windows 10 and servers have no containers, Windows 11 does.
 const expected = !isWindows || os.version().startsWith('Windows 11');
@@ -30,22 +32,132 @@ const kept = path.join(outside, 'garde.txt');
 fs.writeFileSync(kept, 'intact');
 
 const script = (name: string, code: string) => fs.writeFileSync(path.join(project, name), code);
-const run = (command: string, args: object = {}, context = { projectDirs: [] as string[], acceptedByPerson: false }): Promise<string> =>
-  withCommandContext(context, () => runRucheCodeAppTool('code_run_command', { command, ...args }, project));
+const accepted = { projectDirs: [] as string[], acceptedByPerson: true };
+const run = (command: string, args: object = {}, context = { projectDirs: [] as string[], acceptedByPerson: false }): Promise<string> => {
+  // On old Windows, exercise supported native operations only with an explicit
+  // human decision. The separate refusal tests never use this convenience.
+  const legacy = isWindows && !expected;
+  return withCommandContext(legacy ? { ...context, acceptedByPerson: true } : context, () =>
+    runRucheCodeAppTool('code_run_command', { command, ...args, ...(legacy ? { full_access: true } : {}) }, project));
+};
 
 const tests: [string, () => Promise<void>][] = [
+  ['Windows protection decisions never fall back silently', async () => {
+    for (const fullAccess of [false, true]) {
+      for (const person of [false, true]) {
+        for (const available of [false, true]) {
+          for (const nativeOnly of [false, true]) {
+            assert.equal(windowsExecutionMode(fullAccess, person, available, nativeOnly),
+              fullAccess ? (person ? 'native' : 'refused') : (available && !nativeOnly ? 'protected' : 'refused'));
+          }
+        }
+      }
+    }
+    for (const tool of ['execute_command', 'code_run_command']) {
+      assert.equal(windowsUnrestrictedCommand(tool, { full_access: true }, false), true);
+      assert.equal(windowsUnrestrictedCommand(tool, { full_access: true }, true), false);
+      assert.equal(windowsUnrestrictedCommand(tool, {}, false), false);
+    }
+    const data = path.join(home, '.ruche-agent');
+    const active = path.join(data, 'workspaces', 'active');
+    const peer = path.join(data, 'workspaces', 'peer');
+    const cache = path.join(data, 'commands');
+    assert.deepEqual(windowsProjectPaths(data, active, [peer, data, home, named]), [active, named]);
+    assert.deepEqual(windowsProjectPaths(data, path.dirname(active), [named]), []);
+    assert.deepEqual(windowsProjectPaths(data, cache, [named]), []);
+    const policy = windowsApplicationPolicy(data, [active, cache, named]);
+    assert.deepEqual(policy.deniedPaths, [data]);
+    assert.deepEqual(new Set(policy.enumeratePaths), new Set([data, path.dirname(active)]));
+  }],
+  ['Windows startup and unapproved full access cannot launch commands', async () => {
+    if (!isWindows) return;
+    const target = path.join(project, 'never.txt');
+    const command = 'node -e "require(\'fs\').writeFileSync(process.argv[1],\'x\')" "' + target + '"';
+    for (const full_access of [false, true]) {
+      const result = await runTool('execute_command', { command, full_access }, project);
+      assert.match(result, /Refused:/, result);
+      assert.ok(!fs.existsSync(target));
+    }
+    for (const tool of ['execute_command', 'code_run_command']) {
+      assert.equal(approvalFor(tool, { command, full_access: true }, false), 'person');
+      assert.equal(canAlwaysAllow(tool, { command, full_access: true }, false), false);
+    }
+  }],
   ['the system protects commands where it can', async () => assert.equal(await isProtectionAvailable(), expected)],
   ['the folder of a conversation works like a project', async () => {
     const workspace = path.join(home, '.ruche-agent', 'workspaces', 'un');
     fs.mkdirSync(workspace, { recursive: true });
     fs.writeFileSync(path.join(workspace, 'a.js'), `require('fs').writeFileSync('b.txt','x');console.log(require('./c').d, require('fs').realpathSync('.').length > 5)`);
     fs.writeFileSync(path.join(workspace, 'c.js'), 'exports.d = 42');
-    const result = await runTool('execute_command', { command: 'node a.js' }, workspace);
+    const result = isWindows && !expected
+      ? await withCommandContext(accepted, () => runTool('execute_command', { command: 'node a.js', full_access: true }, workspace))
+      : await runTool('execute_command', { command: 'node a.js' }, workspace);
     assert.match(result, /42 true/, result);
     fs.writeFileSync(path.join(workspace, 'e.js'), `const fs = require('fs'); for (const f of ['app.db', 'protection/x']) try { fs.readFileSync('../../' + f); console.log('LU ' + f) } catch (e) { console.log(e.code) }`);
     fs.mkdirSync(path.join(home, '.ruche-agent', 'protection'), { recursive: true });
     fs.writeFileSync(path.join(home, '.ruche-agent', 'protection', 'x'), '');
     if (expected) assert.doesNotMatch(await runTool('execute_command', { command: 'node e.js' }, workspace), /LU/);
+  }],
+  ['Windows conversation workspaces stay separate, including newly created ones', async () => {
+    if (!isWindows || !expected) return;
+    const root = path.join(home, '.ruche-agent', 'workspaces');
+    const current = path.join(root, 'current');
+    const peer = path.join(root, 'peer');
+    const later = path.join(root, 'later');
+    for (const dir of [current, peer]) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(peer, 'public-fixture.txt'), 'OTHER-FIXTURE');
+    fs.writeFileSync(path.join(current, 'read.js'), `const fs = require('fs'); const path = require('path');
+      fs.writeFileSync('ready', 'ready');
+      const until = Date.now() + 20000;
+      const timer = setInterval(() => {
+        if (Date.now() > until) { clearInterval(timer); process.exit(1); }
+        if (!fs.existsSync('continue')) return;
+        clearInterval(timer);
+        for (const dir of ['peer', 'later']) {
+          try { console.log(fs.readFileSync(path.join('..', dir, 'public-fixture.txt'), 'utf8')); }
+          catch { console.log('DENIED ' + dir); }
+        }
+        console.log('ACTIVE');
+      }, 50);`);
+    const running = runTool('execute_command', { command: 'node read.js' }, current);
+    const ready = path.join(current, 'ready');
+    const deadline = Date.now() + 15000;
+    while (!fs.existsSync(ready) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    const started = fs.existsSync(ready);
+    fs.mkdirSync(later, { recursive: true });
+    fs.writeFileSync(path.join(later, 'public-fixture.txt'), 'LATER-FIXTURE');
+    fs.writeFileSync(path.join(current, 'continue'), 'continue');
+    const result = await running;
+    assert.ok(started, result);
+    assert.match(result, /DENIED peer/);
+    assert.match(result, /DENIED later/);
+    assert.match(result, /ACTIVE/);
+    assert.doesNotMatch(result, /OTHER-FIXTURE|LATER-FIXTURE/);
+    const wrongCwd = await runRucheCodeAppTool('code_run_command', { command: 'node -e "console.log(12345)"', cwd: peer }, current);
+    assert.match(wrongCwd, /Refused:/);
+  }],
+  ['Windows refuses a missing or changed launcher after readiness', async () => {
+    if (!isWindows || !expected) return;
+    const directory = path.join(home, '.ruche-agent', 'protection');
+    const launcher = fs.readdirSync(directory).find((name) => /^wxc-exec-.*\.exe$/.test(name));
+    assert.ok(launcher);
+    const file = path.join(directory, launcher);
+    const original = file + '.original';
+    const target = path.join(project, 'never-after-ready.txt');
+    fs.renameSync(file, original);
+    try {
+      // The requested command is harmless and the launcher contents are only
+      // a fictitious sentinel. Neither should be executed on this path.
+      for (const changed of [false, true]) {
+        if (changed) fs.writeFileSync(file, 'invalid executable fixture');
+        const result = await runTool('execute_command', { command: 'node -e "require(\'fs\').writeFileSync(\'never-after-ready.txt\',\'x\')"' }, project);
+        assert.match(result, /Refused:/, result);
+        assert.ok(!fs.existsSync(target));
+      }
+    } finally {
+      fs.rmSync(file, { force: true });
+      fs.renameSync(original, file);
+    }
   }],
   ['work inside the project is not affected', async () => {
     script('travail.js', `
@@ -113,15 +225,15 @@ const tests: [string, () => Promise<void>][] = [
   ['what was accepted goes further', async () => {
     const target = path.join(outside, 'voulu.txt');
     const write = (file: string) => `node -e "require('fs').writeFileSync(process.argv[1],'x')" "${file}"`;
-    await run(write(target), { full_access: true });
+    await run(write(target), { full_access: true }, accepted);
     assert.ok(fs.existsSync(target));
     await run(write(path.join(named, 'a.txt')), {}, { projectDirs: [named], acceptedByPerson: false });
     assert.ok(fs.existsSync(path.join(named, 'a.txt')));
   }],
   ['commands that need Windows itself still work', async () => {
     if (!isWindows) return;
-    assert.match(await run('(Get-CimInstance Win32_OperatingSystem).Caption'), /Windows/);
-    assert.match(await run('& "C:\\Program Files\\Git\\bin\\bash.exe" -c "echo a | tr a b"'), /\nb/);
+    assert.match(await run('(Get-CimInstance Win32_OperatingSystem).Caption', { full_access: true }, accepted), /Windows/);
+    assert.match(await run('& "C:\\Program Files\\Git\\bin\\bash.exe" -c "echo a | tr a b"', { full_access: true }, accepted), /\nb/);
   }],
   ['a large environment works', async () => {
     process.env.GRANDE = 'x'.repeat(30_000);
@@ -142,7 +254,7 @@ const tests: [string, () => Promise<void>][] = [
       const times: number[] = [];
       for (let i = 0; i < 9; i++) {
         const start = performance.now();
-        await run('echo x', args);
+        await run('echo x', args, 'full_access' in args ? accepted : undefined);
         times.push(performance.now() - start);
       }
       return times.sort((a, b) => a - b)[4];

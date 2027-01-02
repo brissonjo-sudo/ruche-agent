@@ -1,6 +1,6 @@
 import os from 'os';
 import path from 'path';
-import { SYSTEM_NAME } from './platform';
+import { SYSTEM_NAME, isWindows } from './platform';
 import { conversationContinuityPromptBlock, getRelevantPastConversations } from './conversation-relevance';
 import { memorySystemPrompt } from './memory-store';
 import { UNTRUSTED_DATA_SECURITY_RULE } from './prompt-injection';
@@ -310,7 +310,7 @@ export async function buildSystemPrompt(options: {
     BASE_SYSTEM_PROMPT +
     currentDatePrompt +
     filePathReportingPrompt +
-    (isIsolationOn() ? ISOLATION_PROMPT : isProtectionActive() ? PROTECTION_PROMPT : '') +
+    (isIsolationOn() ? ISOLATION_PROMPT : (isWindows || isProtectionActive()) ? PROTECTION_PROMPT : '') +
     memorySystemPrompt() +
     skillsPrompt +
     conversationContinuityPromptBlock(pastConversations) +

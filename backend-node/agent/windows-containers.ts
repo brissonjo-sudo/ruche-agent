@@ -4,11 +4,12 @@ import fs from 'fs';
 import path from 'path';
 import { promisify } from 'util';
 import { DATA_DIR as dataDir } from '../data-dir';
+import { windowsApplicationPolicy } from './windows-protection-policy';
 
 // The protection of commands on Windows 11: the containers Microsoft makes for
 // this (https://github.com/microsoft/mxc, MIT). One program of their package is
 // enough. It is fetched in the background by the computers that can use it, and
-// commands run as they did before until it is there.
+// protected commands are refused until it is ready.
 const VERSION = '1.3.0';
 const PACKAGE = `https://registry.npmjs.org/@microsoft/mxc-sdk/-/mxc-sdk-${VERSION}.tgz`;
 const PACKAGE_SHA512 = 'E8JQKWf3D5E82lvrNF6UiCyR5NDjK7jXOokg7zZWWGmDhLTHZJ1K67Xr7XKgpfWimKEn82UJDPPHqca2WWzQ2Q==';
@@ -91,7 +92,15 @@ const MAX_VARIABLE = 32_000;
 export function containerInvocation(
   shell: Invocation, cwd: string, env: NodeJS.ProcessEnv, writable: string[], hidden: string[]
 ): (Invocation & { env: NodeJS.ProcessEnv }) | null {
+  // Recheck the executable, not just the startup probe. A missing, changed
+  // or unreadable program is a failed preparation, not a native fallback.
+  try {
+    if (!isGenuine(PROGRAM)) return null;
+  } catch {
+    return null;
+  }
   if (![cwd, ...writable].every(isOnDisk)) return null;
+  const app = windowsApplicationPolicy(fs.realpathSync.native(dataDir), writable);
   const request = Buffer.from(JSON.stringify({
     version: '1.0.0',
     containment: 'processcontainer',
@@ -100,11 +109,14 @@ export function containerInvocation(
       cwd,
       env: Object.entries(env).filter(([, value]) => value !== undefined).map(([name, value]) => `${name}=${value}`)
     },
-    filesystem: { readwritePaths: writable, readonlyPaths: readablePaths(), deniedPaths: hidden },
+    filesystem: { readwritePaths: writable, readonlyPaths: readablePaths(), deniedPaths: [...new Set([...hidden, ...app.deniedPaths])] },
+    // The pinned SDK supports metadata-only enumeration on capable hosts.
+    // If the host cannot enforce it, MXC rejects rather than widening access.
+    processContainer: { filesystem: { enumeratePaths: app.enumeratePaths } },
     // The internet and the local network, but not the programs of this
     // computer: this app is one of them, and its settings hold the rules.
     network: { egress: { default: 'allow' }, ingress: { default: 'allow', hostLoopback: 'deny' } },
-    ui: { disable: false, clipboard: 'all', injection: false }
+    ui: { disable: false, clipboard: 'none', injection: false }
   })).toString('base64');
   if (request.length < MAX_VARIABLE) return { file: PROGRAM, args: ['--config-env'], env: { ...env, MXC_CONFIG_BASE64: request } };
   const file = path.join(DIR, `${randomUUID()}.json`);
