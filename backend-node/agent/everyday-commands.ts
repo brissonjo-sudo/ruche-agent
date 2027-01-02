@@ -120,6 +120,9 @@ const READERS = new Set([
 ]);
 const PROJECT_TOOLS = new Set(['tsc', 'eslint', 'prettier', 'vitest', 'jest', 'svelte-check', 'pytest', 'ruff', 'mypy', 'black']);
 const PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn']);
+// A file of the project (.yarnrc, .pnpmfile.cjs, rust-toolchain.toml) can make
+// these start a program, even for "yarn list" or "cargo --version".
+const STARTS_PROJECT_CODE = new Set(['yarn', 'pnpm', 'cargo']);
 const PACKAGE_OPTIONS = /^(?:-s|--(?:silent|no-audit|no-fund|legacy-peer-deps|prefer-offline|ignore-scripts|if-present|frozen-lockfile|workspaces|workspace=[\w@/-]+))$/;
 // Scripts whose name says they reach further than the project.
 const FAR_SCRIPT = /deploy|publish|release|push|upload|migrat|seed|reset|drop|clean|prod|eject/i;
@@ -146,12 +149,12 @@ function gitKind(words: string[]): Everyday | null {
   }
 }
 
-function packageManagerKind(words: string[]): Everyday | null {
+function packageManagerKind(name: string, words: string[]): Everyday | null {
   const own = words.includes('--') ? words.slice(0, words.indexOf('--')) : words;
   const names = own.filter((word) => !word.startsWith('-'));
   if (own.some((word) => word.startsWith('-') && !PACKAGE_OPTIONS.test(word))) return null;
   const [action, script, ...others] = names;
-  if (action === 'ls' || action === 'list' || action === 'outdated') return 'read';
+  if (action === 'ls' || action === 'list' || action === 'outdated') return STARTS_PROJECT_CODE.has(name) ? 'run' : 'read';
   // Without a name these install what the project already asks for.
   if (action === 'ci' || action === 'install' || action === 'i') return script === undefined ? 'run' : null;
   if (action === 'test' || action === 't' || action === 'start') return 'run';
@@ -162,7 +165,7 @@ function packageManagerKind(words: string[]): Everyday | null {
 function partKind(words: string[], cwds: string[], dirs: string[]): Everyday | null {
   const name = words[0].toLowerCase().replace(/\.(?:exe|cmd)$/, '');
   const rest = words.slice(1);
-  if (rest.length === 1 && /^(?:-v|-V|--version)$/.test(rest[0]) && /^(?:node|npm|npx|pnpm|yarn|python3?|py|git|tsc|go|cargo|dotnet)$/.test(name)) return 'read';
+  if (rest.length === 1 && /^(?:-v|-V|--version)$/.test(rest[0]) && /^(?:node|npm|npx|pnpm|yarn|python3?|py|git|tsc|go|cargo|dotnet)$/.test(name)) return STARTS_PROJECT_CODE.has(name) ? 'run' : 'read';
   if (!rest.every((word) => staysInside(word, cwds, dirs)) || namesSecretFile(rest.join(' '))) return null;
   // Alone, "cd" goes to the personal folder, and "cd -" to an unknown one.
   if (/^(?:cd|set-location)$/.test(name)) return rest.length === 1 && !/^-|[*?[\]]/.test(rest[0]) ? 'read' : null;
@@ -172,7 +175,7 @@ function partKind(words: string[], cwds: string[], dirs: string[]): Everyday | n
   // "env:" and other PowerShell drives are not folders.
   if (READERS.has(name) || READERS.has(words[0].toLowerCase())) return has(rest, /^[a-z]\w+:/i) ? null : 'read';
   if (name === 'git') return gitKind(rest);
-  if (PACKAGE_MANAGERS.has(name)) return packageManagerKind(rest);
+  if (PACKAGE_MANAGERS.has(name)) return packageManagerKind(name, rest);
   if (name === 'npx') return PROJECT_TOOLS.has(rest[0]) ? 'run' : null;
   if (PROJECT_TOOLS.has(name)) return 'run';
   if (/^(?:python3?|py)$/.test(name) && rest[0] === '-m') return /^(?:pytest|unittest|compileall|mypy|ruff|black)$/.test(rest[1] ?? '') ? 'run' : null;

@@ -129,7 +129,7 @@ test('everyday commands run alone, the others ask', () => {
     approvals.requiresApproval('code_run_command', { command, ...extra }, false, { ...context, ...ctx });
 
   const read = ['ls -la', 'git status', 'git diff HEAD~1 -- src/a.ts', 'cat package.json | grep "a b"', 'node --version', 'cd src && ls', 'mkdir dist', `cat "${project.replace(/\\/g, '/')}/a.txt"`];
-  const run = ['npm test', 'npm run test:unit -- --watch=false 2>&1', 'npm ci', 'npx tsc --noEmit', 'python -m pytest -q', 'node scripts/build.js', 'git add -A && git commit -m "Corrige l\'été"', 'npm run build; npm test'];
+  const run = ['npm test', 'yarn list', 'yarn --version', 'pnpm ls', 'cargo --version', 'npm run test:unit -- --watch=false 2>&1', 'npm ci', 'npx tsc --noEmit', 'python -m pytest -q', 'node scripts/build.js', 'git add -A && git commit -m "Corrige l\'été"', 'npm run build; npm test'];
   for (const command of [...read, ...run]) assert.ok(!asks(command), command);
   for (const command of read) assert.ok(!asks(command, {}, { readFromOutside: true }), command);
   for (const command of run) assert.ok(asks(command, {}, { readFromOutside: true }), command);
